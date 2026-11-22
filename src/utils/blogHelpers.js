@@ -30,7 +30,7 @@ const authors = [
 ];
 
 /**
- * Returns deterministic metadata for a given post id.
+ * Returns deterministic visual metadata for a given post id.
  */
 export function getPostMeta(id) {
   const imgIndex = (id - 1) % blogImages.length;
@@ -60,32 +60,15 @@ export function capitalizeFirstLetter(str) {
 }
 
 /**
- * Split raw API body text (which uses \n) into proper paragraphs.
- * Also expands each paragraph with richer content to avoid thin articles.
+ * Formats the raw API body text into paragraphs directly from the API response.
+ * JSONPlaceholder body sentences are separated by newlines (\n).
  */
 export function formatBodyParagraphs(body) {
   if (!body) return [];
 
-  // JSONPlaceholder body sentences are separated by \n
-  const rawParts = body
+  return body
     .split('\n')
     .map((p) => p.trim())
-    .filter(Boolean);
-
-  // Expand short API sentences into fuller, more natural paragraphs
-  const expanded = rawParts.map((part, idx) => {
-    const capitalized = capitalizeFirstLetter(part);
-
-    // Add context-rich filler that wraps the actual API sentence naturally
-    const extensions = [
-      ` This concept has become increasingly relevant in modern software development as teams scale up their processes and adopt new paradigms.`,
-      ` Developers across the industry have emphasized the importance of this principle when building maintainable, testable, and scalable applications.`,
-      ` Understanding this idea deeply can significantly improve the quality of your codebase and the efficiency of your team's workflow.`,
-      ` Keeping this in mind while designing systems will help avoid common pitfalls that many engineering teams encounter during rapid growth.`,
-    ];
-
-    return capitalized + extensions[idx % extensions.length];
-  });
-
-  return expanded;
+    .filter(Boolean)
+    .map(capitalizeFirstLetter);
 }

@@ -151,7 +151,7 @@ export default function Footer({ onResetView }) {
           <p className="flex items-center gap-1.5">
             Made with{' '}
             <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" aria-hidden="true" />
-            {' '}by developers, for developers
+            {' '}by Fatihforge.
           </p>
         </div>
       </div>
