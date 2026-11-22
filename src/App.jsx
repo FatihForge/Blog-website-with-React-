@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import Header from './components/Header';
 import Hero from './components/Hero';
 import BlogList from './components/BlogList';
@@ -6,8 +7,7 @@ import BlogDetails from './components/BlogDetails';
 import { BlogListSkeleton } from './components/LoadingSkeleton';
 import ErrorMessage from './components/ErrorMessage';
 import Footer from './components/Footer';
-
-const API_URL = 'https://jsonplaceholder.typicode.com/posts';
+import { API } from './api/posts';
 
 export default function App() {
   const [posts, setPosts] = useState([]);
@@ -17,67 +17,51 @@ export default function App() {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedPostId, setSelectedPostId] = useState(null);
 
-  // Sync hash with selectedPostId
+  /* ── Hash-based navigation (browser back/forward support) ── */
   const syncFromHash = useCallback(() => {
-    const hash = window.location.hash;
-    const match = hash.match(/^#post-(\d+)$/);
-    if (match) {
-      const id = parseInt(match[1], 10);
-      setSelectedPostId(id);
-    } else {
-      setSelectedPostId(null);
-    }
+    const match = window.location.hash.match(/^#post-(\d+)$/);
+    setSelectedPostId(match ? parseInt(match[1], 10) : null);
   }, []);
 
-  // Listen to hash change (back/forward browser buttons)
   useEffect(() => {
     syncFromHash();
     window.addEventListener('hashchange', syncFromHash);
     return () => window.removeEventListener('hashchange', syncFromHash);
   }, [syncFromHash]);
 
-  // Fetch posts from API
+  /* ── Fetch all posts ── */
   const fetchPosts = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch(API_URL);
-      if (!response.ok) {
-        throw new Error(`Failed to fetch blog posts (HTTP ${response.status})`);
-      }
-      const data = await response.json();
-      setPosts(data);
+      const res = await fetch(API.posts);
+      if (!res.ok) throw new Error(`Failed to fetch posts (HTTP ${res.status})`);
+      setPosts(await res.json());
     } catch (err) {
-      setError(err.message || 'An error occurred while fetching posts.');
+      setError(err.message || 'An unexpected error occurred.');
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    fetchPosts();
-  }, [fetchPosts]);
+  useEffect(() => { fetchPosts(); }, [fetchPosts]);
 
-  // Handle post selection
+  /* ── View handlers ── */
   const handleSelectPost = (postId) => {
     setSelectedPostId(postId);
     window.location.hash = `#post-${postId}`;
   };
 
-  // Reset to home view
   const handleResetView = () => {
     setSelectedPostId(null);
     setSearchQuery('');
     setSelectedCategory('All');
-    if (window.location.hash) {
-      history.pushState('', document.title, window.location.pathname + window.location.search);
-    }
+    history.pushState('', document.title, window.location.pathname + window.location.search);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
-      {/* Header */}
       <Header
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
@@ -85,17 +69,14 @@ export default function App() {
         selectedPostId={selectedPostId}
       />
 
-      {/* Main Content Area */}
-      <main className="flex-1">
+      <main id="main-content" className="flex-1" role="main">
         {selectedPostId ? (
-          /* Single Post Details View */
           <BlogDetails
             postId={selectedPostId}
             onBack={handleResetView}
             onNavigatePost={handleSelectPost}
           />
         ) : (
-          /* Home View: Hero + Blog List / Loading / Error */
           <>
             <Hero
               searchQuery={searchQuery}
@@ -105,19 +86,18 @@ export default function App() {
               totalPosts={posts.length}
             />
 
-            {/* Loading State */}
             {loading && (
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
                 <BlogListSkeleton count={6} />
               </div>
             )}
 
-            {/* Error State */}
             {!loading && error && (
-              <ErrorMessage message={error} onRetry={fetchPosts} />
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                <ErrorMessage message={error} onRetry={fetchPosts} />
+              </div>
             )}
 
-            {/* Success State: Blog Cards List */}
             {!loading && !error && (
               <BlogList
                 posts={posts}
@@ -132,7 +112,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Footer */}
       <Footer onResetView={handleResetView} />
     </div>
   );

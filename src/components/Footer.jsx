@@ -1,183 +1,157 @@
 import React from 'react';
-import { BookOpen, Heart, Mail, ArrowUpRight } from 'lucide-react';
-import { GithubIcon, TwitterIcon, LinkedinIcon } from './SocialIcons';
+import { BookOpen, Heart, Mail, Rss, Feather } from 'lucide-react';
+
+const footerLinks = {
+  Explore: [
+    { label: 'All Articles', isButton: true },
+    { label: 'Technology', href: '#categories' },
+    { label: 'Web Development', href: '#categories' },
+    { label: 'React & JS', href: '#categories' },
+    { label: 'Design & UI', href: '#categories' },
+  ],
+  Company: [
+    { label: 'About Us', href: '#about' },
+    { label: 'Write for Us', href: '#about' },
+    { label: 'Advertise', href: '#about' },
+    { label: 'Contact', href: '#about' },
+  ],
+};
 
 export default function Footer({ onResetView }) {
   return (
-    <footer className="bg-slate-900 text-slate-400 mt-20 border-t border-slate-800">
-      {/* Upper Newsletter Section */}
-      <div className="border-b border-slate-800/80">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <div className="bg-gradient-to-r from-indigo-900/60 to-purple-900/40 rounded-3xl p-8 sm:p-12 border border-indigo-500/20 flex flex-col lg:flex-row items-center justify-between gap-8">
-            <div className="max-w-xl text-center lg:text-left">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 mb-3">
-                <Mail className="w-3.5 h-3.5" /> Newsletter
-              </span>
-              <h3 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-                Stay updated with the latest engineering reads
-              </h3>
-              <p className="mt-2 text-slate-300 text-sm">
-                Get hand-picked articles, tutorials, and development trends delivered directly to your inbox every week.
+    <footer className="bg-slate-900 text-slate-400 mt-20" role="contentinfo" id="about">
+      {/* ── Newsletter Banner ── */}
+      <div className="border-b border-slate-800">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+          <div className="bg-gradient-to-br from-indigo-600 to-purple-700 rounded-2xl p-8 sm:p-12 flex flex-col lg:flex-row items-center justify-between gap-8">
+            <div className="text-center lg:text-left max-w-lg">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/15 text-white text-xs font-semibold mb-4">
+                <Rss className="w-3.5 h-3.5" aria-hidden="true" />
+                Weekly Newsletter
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-bold text-white leading-tight">
+                Get the best dev articles, right in your inbox
+              </h2>
+              <p className="mt-3 text-indigo-100 text-sm leading-relaxed">
+                Hand-picked tutorials, insights, and tips delivered every week. No spam, unsubscribe anytime.
               </p>
             </div>
-            <form 
+
+            <form
               onSubmit={(e) => {
                 e.preventDefault();
-                alert('Thank you for subscribing to our newsletter!');
+                alert('🎉 Thank you for subscribing! Check your inbox soon.');
+                e.target.reset();
               }}
-              className="w-full lg:w-auto flex flex-col sm:flex-row gap-3 min-w-[320px]"
+              className="w-full lg:w-auto flex flex-col sm:flex-row gap-3 min-w-[300px]"
+              aria-label="Newsletter subscription"
             >
+              <label htmlFor="newsletter-email" className="sr-only">
+                Email address
+              </label>
               <input
+                id="newsletter-email"
                 type="email"
                 required
-                placeholder="Enter your email address"
-                className="px-4 py-3 bg-slate-800/90 border border-slate-700 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-hidden focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20 flex-1"
+                placeholder="Enter your email"
+                className="px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-indigo-200 text-sm focus:outline-none focus:border-white focus:bg-white/20 transition-all flex-1"
               />
               <button
                 type="submit"
-                className="px-6 py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm rounded-xl transition-colors shadow-lg shadow-indigo-600/30 whitespace-nowrap"
+                className="px-6 py-3 bg-white text-indigo-700 font-bold text-sm rounded-xl hover:bg-indigo-50 transition-colors whitespace-nowrap shadow-lg"
               >
-                Subscribe Now
+                Subscribe Free
               </button>
             </form>
           </div>
         </div>
       </div>
 
-      {/* Main Footer Links */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
-          {/* Brand Info */}
-          <div className="lg:col-span-2 space-y-4">
-            <div 
+      {/* ── Main Footer Grid ── */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
+          {/* Brand */}
+          <div className="lg:col-span-2 space-y-5">
+            <button
               onClick={onResetView}
-              className="flex items-center gap-3 cursor-pointer group w-fit"
+              aria-label="Go to homepage"
+              className="flex items-center gap-3 group"
             >
               <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-white shadow-md">
-                <BookOpen className="w-5 h-5" />
+                <BookOpen className="w-5 h-5" aria-hidden="true" />
               </div>
-              <span className="font-extrabold text-2xl tracking-tight text-white group-hover:text-indigo-400 transition-colors">
+              <span className="font-extrabold text-xl text-white group-hover:text-indigo-400 transition-colors">
                 Vite<span className="text-indigo-400">Blog</span>
               </span>
-            </div>
+            </button>
+
             <p className="text-slate-400 text-sm leading-relaxed max-w-sm">
-              A modern, high-performance responsive blog application created with React, Vite, and Tailwind CSS. Built to demonstrate clean API data fetching, error handling, and seamless user experiences.
+              A clean, modern blog platform for developers and creators. Discover well-crafted articles on web development, design, cloud, and career growth — all in one place.
             </p>
-            <div className="flex items-center gap-3 pt-2">
-              <a
-                href="https://github.com/FatihForge/Blog-website-with-React-.git"
-                target="_blank"
-                rel="noreferrer"
-                className="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
-                aria-label="GitHub"
-              >
-                <GithubIcon className="w-4 h-4" />
-              </a>
-              <a
-                href="https://twitter.com"
-                target="_blank"
-                rel="noreferrer"
-                className="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
-                aria-label="Twitter"
-              >
-                <TwitterIcon className="w-4 h-4" />
-              </a>
-              <a
-                href="https://linkedin.com"
-                target="_blank"
-                rel="noreferrer"
-                className="w-9 h-9 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors"
-                aria-label="LinkedIn"
-              >
-                <LinkedinIcon className="w-4 h-4" />
-              </a>
+
+            <div className="flex items-center gap-2 text-xs text-slate-500 pt-1">
+              <Feather className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+              <span>Built with React, Vite & Tailwind CSS</span>
             </div>
           </div>
 
-          {/* Column 1: Navigation */}
+          {/* Explore Links */}
           <div>
-            <h4 className="text-white font-semibold text-sm mb-4 tracking-wider uppercase">Navigation</h4>
-            <ul className="space-y-2.5 text-sm">
-              <li>
-                <button onClick={onResetView} className="hover:text-white transition-colors">
-                  All Posts
-                </button>
-              </li>
-              <li>
-                <a href="#categories" className="hover:text-white transition-colors">
-                  Categories
-                </a>
-              </li>
-              <li>
-                <a href="#about" className="hover:text-white transition-colors">
-                  About Project
-                </a>
-              </li>
-              <li>
-                <a 
-                  href="https://jsonplaceholder.typicode.com/posts" 
-                  target="_blank" 
-                  rel="noreferrer"
-                  className="hover:text-white transition-colors inline-flex items-center gap-1"
-                >
-                  JSONPlaceholder API <ArrowUpRight className="w-3.5 h-3.5" />
-                </a>
-              </li>
+            <h3 className="text-white font-semibold text-sm mb-5 uppercase tracking-wider">
+              Explore
+            </h3>
+            <ul className="space-y-3 text-sm" role="list">
+              {footerLinks.Explore.map(({ label, isButton, href }) =>
+                isButton ? (
+                  <li key={label}>
+                    <button
+                      onClick={onResetView}
+                      className="text-slate-400 hover:text-white transition-colors"
+                    >
+                      {label}
+                    </button>
+                  </li>
+                ) : (
+                  <li key={label}>
+                    <a
+                      href={href}
+                      className="text-slate-400 hover:text-white transition-colors"
+                    >
+                      {label}
+                    </a>
+                  </li>
+                )
+              )}
             </ul>
           </div>
 
-          {/* Column 2: Tech Stack */}
+          {/* Company Links */}
           <div>
-            <h4 className="text-white font-semibold text-sm mb-4 tracking-wider uppercase">Technology</h4>
-            <ul className="space-y-2.5 text-sm">
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
-                <span>React.js 19</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-purple-400"></span>
-                <span>Vite Bundler</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-400"></span>
-                <span>Tailwind CSS v4</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                <span>REST API Fetch</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-pink-400"></span>
-                <span>Lucide Icons</span>
-              </li>
+            <h3 className="text-white font-semibold text-sm mb-5 uppercase tracking-wider">
+              Company
+            </h3>
+            <ul className="space-y-3 text-sm" role="list">
+              {footerLinks.Company.map(({ label, href }) => (
+                <li key={label}>
+                  <a
+                    href={href}
+                    className="text-slate-400 hover:text-white transition-colors"
+                  >
+                    {label}
+                  </a>
+                </li>
+              ))}
             </ul>
-          </div>
-
-          {/* Column 3: Assignment Info */}
-          <div id="about">
-            <h4 className="text-white font-semibold text-sm mb-4 tracking-wider uppercase">Assignment</h4>
-            <p className="text-xs text-slate-400 mb-3 leading-relaxed">
-              Module 18 Assignment — Building a Responsive React Vite Blog connected with JSONPlaceholder REST API.
-            </p>
-            <div className="bg-slate-800/60 p-3 rounded-xl border border-slate-700/60 text-xs space-y-1">
-              <p className="text-slate-300 font-medium">Repository:</p>
-              <a 
-                href="https://github.com/FatihForge/Blog-website-with-React-.git" 
-                target="_blank" 
-                rel="noreferrer"
-                className="text-indigo-400 hover:text-indigo-300 break-all underline"
-              >
-                Blog-website-with-React-
-              </a>
-            </div>
           </div>
         </div>
 
-        {/* Bottom copyright */}
-        <div className="mt-12 pt-8 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+        {/* ── Bottom Bar ── */}
+        <div className="mt-14 pt-8 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <p>© {new Date().getFullYear()} ViteBlog. All rights reserved.</p>
-          <p className="flex items-center gap-1 text-slate-400">
-            Crafted with <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" /> using React & Tailwind CSS
+          <p className="flex items-center gap-1.5">
+            Made with{' '}
+            <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" aria-hidden="true" />
+            {' '}by developers, for developers
           </p>
         </div>
       </div>
