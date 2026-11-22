@@ -1,21 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ArrowLeft, Calendar, Clock, MessageSquare, Share2,
-  Check, Heart, Send, ChevronLeft, ChevronRight,
+  Check, Heart, Send, ChevronLeft, ChevronRight, RefreshCw,
 } from 'lucide-react';
 import { getPostMeta, capitalizeFirstLetter, formatBodyParagraphs } from '../utils/blogHelpers';
 import { BlogDetailsSkeleton } from './LoadingSkeleton';
 import ErrorMessage from './ErrorMessage';
 import { API } from '../api/posts';
 
-const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=800&q=80';
+const FALLBACK_IMAGE =
+  'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=800&q=80';
 
 export default function BlogDetails({ postId, onBack, onNavigatePost }) {
   const [post, setPost] = useState(null);
   const [comments, setComments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [commentsLoading, setCommentsLoading] = useState(true);
+  const [commentsError, setCommentsError] = useState(false);
   const [error, setError] = useState(null);
+  const [retryCount, setRetryCount] = useState(0);   // triggers re-fetch on retry
   const [copied, setCopied] = useState(false);
   const [liked, setLiked] = useState(false);
   const [likeCount, setLikeCount] = useState(() => Math.floor(Math.random() * 80) + 20);
@@ -25,63 +28,102 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
 
   /* ── Fetch post + comments ── */
   useEffect(() => {
-    let isMounted = true;
+    // AbortController so navigation cancels in-flight requests
+    const controller = new AbortController();
+    const { signal } = controller;
 
     setLoading(true);
     setCommentsLoading(true);
     setError(null);
+    setCommentsError(false);
     setPost(null);
     setComments([]);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    // Fetch post
-    fetch(API.post(postId))
+    // --- Main post fetch ---
+    fetch(API.post(postId), { signal })
       .then((res) => {
-        if (!res.ok) throw new Error(`Failed to load post #${postId} (HTTP ${res.status})`);
+        if (!res.ok) {
+          throw new Error(`Post not found (HTTP ${res.status})`);
+        }
         return res.json();
       })
       .then((data) => {
-        if (isMounted) { setPost(data); setLoading(false); }
+        // JSONPlaceholder returns {} (empty object) for IDs > 100
+        if (!data || !data.id) {
+          throw new Error(`Post #${postId} does not exist.`);
+        }
+        setPost(data);
+        setLoading(false);
       })
       .catch((err) => {
-        if (isMounted) { setError(err.message || 'Error fetching blog details'); setLoading(false); }
+        // Ignore abort errors — they're intentional
+        if (err.name === 'AbortError') return;
+        setError(
+          err.message.includes('fetch')
+            ? 'Network error — please check your internet connection and try again.'
+            : err.message
+        );
+        setLoading(false);
       });
 
-    // Fetch comments
-    fetch(API.comments(postId))
+    // --- Comments fetch ---
+    fetch(API.comments(postId), { signal })
       .then((res) => {
-        if (!res.ok) throw new Error('Could not load comments');
+        if (!res.ok) throw new Error('Comments unavailable');
         return res.json();
       })
-      .then((data) => { if (isMounted) { setComments(data); setCommentsLoading(false); } })
-      .catch(() => { if (isMounted) setCommentsLoading(false); });
+      .then((data) => {
+        setComments(Array.isArray(data) ? data : []);
+        setCommentsLoading(false);
+      })
+      .catch((err) => {
+        if (err.name === 'AbortError') return;
+        setCommentsError(true);
+        setCommentsLoading(false);
+      });
 
-    return () => { isMounted = false; };
-  }, [postId]);
+    // Cleanup: abort both fetches when postId changes or component unmounts
+    return () => controller.abort();
+  }, [postId, retryCount]);   // retryCount triggers re-fetch without page reload
 
   /* ── Handlers ── */
+  const handleRetry = () => {
+    setRetryCount((n) => n + 1);   // triggers useEffect re-run
+  };
+
   const handleCopyLink = () => {
     navigator.clipboard.writeText(window.location.href);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
 
+  // Fixed: use functional update to avoid stale closure on liked
   const handleLike = () => {
-    setLiked((prev) => !prev);
-    setLikeCount((prev) => liked ? prev - 1 : prev + 1);
+    setLiked((prev) => {
+      const nowLiked = !prev;
+      setLikeCount((c) => (nowLiked ? c + 1 : c - 1));
+      return nowLiked;
+    });
   };
 
   const handleAddComment = (e) => {
     e.preventDefault();
     setCommentError('');
-    if (!newCommentName.trim()) return setCommentError('Please enter your name.');
-    if (!newCommentBody.trim()) return setCommentError('Please write a comment.');
+
+    const name = newCommentName.trim();
+    const body = newCommentBody.trim();
+
+    if (!name) return setCommentError('Please enter your name.');
+    if (name.length < 2) return setCommentError('Name must be at least 2 characters.');
+    if (!body) return setCommentError('Please write a comment.');
+    if (body.length < 5) return setCommentError('Comment must be at least 5 characters.');
 
     const newComment = {
       id: `local-${Date.now()}`,
-      name: newCommentName.trim(),
-      email: `${newCommentName.trim().toLowerCase().replace(/\s+/g, '.')}@reader.dev`,
-      body: newCommentBody.trim(),
+      name,
+      email: `${name.toLowerCase().replace(/\s+/g, '.')}@reader.dev`,
+      body,
       isNew: true,
     };
 
@@ -90,19 +132,25 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
     setNewCommentBody('');
   };
 
-  /* ── Render states ── */
+  /* ── Render: Loading ── */
   if (loading) return <BlogDetailsSkeleton />;
 
+  /* ── Render: Error ── */
   if (error || !post) {
     return (
       <div className="max-w-4xl mx-auto px-4 py-12">
         <button
           onClick={onBack}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors mb-6"
+          aria-label="Back to all articles"
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors mb-6 group focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
         >
-          <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to articles
+          <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" aria-hidden="true" />
+          Back to Articles
         </button>
-        <ErrorMessage message={error} onRetry={() => window.location.reload()} />
+        <ErrorMessage
+          message={error || `Post #${postId} could not be loaded.`}
+          onRetry={handleRetry}
+        />
       </div>
     );
   }
@@ -113,7 +161,7 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
   return (
     <article className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 animate-fadeIn">
 
-      {/* ── Top navigation bar ── */}
+      {/* ── Top Navigation ── */}
       <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
         <button
           onClick={onBack}
@@ -128,7 +176,7 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
           {postId > 1 && (
             <button
               onClick={() => onNavigatePost(postId - 1)}
-              aria-label="Previous article"
+              aria-label="Go to previous article"
               className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               <ChevronLeft className="w-4 h-4" aria-hidden="true" /> Prev
@@ -137,7 +185,7 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
           {postId < 100 && (
             <button
               onClick={() => onNavigatePost(postId + 1)}
-              aria-label="Next article"
+              aria-label="Go to next article"
               className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-slate-600 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               Next <ChevronRight className="w-4 h-4" aria-hidden="true" />
@@ -163,7 +211,6 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
 
       {/* ── Article Header ── */}
       <header className="space-y-5 mb-10">
-        {/* Category + Date + Read time */}
         <div className="flex flex-wrap items-center gap-3">
           <span
             className={`px-3 py-1 rounded-full text-xs font-semibold border ${meta.category.color}`}
@@ -181,7 +228,6 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
           </span>
         </div>
 
-        {/* Title */}
         <h1 className="text-3xl sm:text-4xl lg:text-[2.75rem] font-extrabold text-slate-900 tracking-tight leading-[1.2] capitalize">
           {post.title}
         </h1>
@@ -205,7 +251,6 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Like */}
             <button
               onClick={handleLike}
               aria-pressed={liked}
@@ -216,24 +261,19 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
                   : 'bg-white text-slate-600 hover:text-slate-900 border-slate-200 hover:bg-slate-50'
               }`}
             >
-              <Heart
-                className={`w-4 h-4 ${liked ? 'fill-rose-500 text-rose-500' : ''}`}
-                aria-hidden="true"
-              />
+              <Heart className={`w-4 h-4 ${liked ? 'fill-rose-500 text-rose-500' : ''}`} aria-hidden="true" />
               <span>{likeCount}</span>
             </button>
 
-            {/* Share */}
             <button
               onClick={handleCopyLink}
-              aria-label={copied ? 'Link copied!' : 'Copy link to share'}
+              aria-label={copied ? 'Link copied to clipboard' : 'Copy link to share'}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-white text-slate-600 hover:text-slate-900 border border-slate-200 hover:bg-slate-50 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
             >
-              {copied ? (
-                <Check className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-              ) : (
-                <Share2 className="w-4 h-4" aria-hidden="true" />
-              )}
+              {copied
+                ? <Check className="w-4 h-4 text-emerald-600" aria-hidden="true" />
+                : <Share2 className="w-4 h-4" aria-hidden="true" />
+              }
               <span>{copied ? 'Copied!' : 'Share'}</span>
             </button>
           </div>
@@ -255,15 +295,12 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
 
       {/* ── Article Body ── */}
       <div className="bg-white rounded-2xl p-6 sm:p-10 border border-slate-200/80 shadow-sm mb-10">
-        {/* Category label */}
         <span className="inline-block px-3 py-1 bg-indigo-50 text-indigo-700 font-semibold text-xs rounded-lg uppercase tracking-wider mb-6">
           {meta.category.name}
         </span>
 
-        {/* Rendered body paragraphs — no lorem ipsum */}
-        <div className="prose prose-slate max-w-none space-y-5">
+        <div className="space-y-5">
           {paragraphs.map((para, idx) => {
-            // First paragraph is lead / intro style
             if (idx === 0) {
               return (
                 <p key={idx} className="text-lg sm:text-xl font-medium text-slate-800 leading-relaxed">
@@ -271,7 +308,6 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
                 </p>
               );
             }
-            // Pull quote every ~3 paragraphs
             if (idx === 2 && paragraphs.length > 3) {
               return (
                 <blockquote
@@ -299,7 +335,7 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
             { label: 'Post ID', value: `#${post.id}` },
             { label: 'User ID', value: post.userId },
             { label: 'Category', value: meta.category.name },
-            { label: 'Comments', value: comments.length, highlight: true },
+            { label: 'Comments', value: commentsLoading ? '…' : comments.length, highlight: true },
           ].map(({ label, value, highlight }) => (
             <div key={label} className="p-3 bg-slate-50 rounded-xl">
               <span className="block text-xs text-slate-500 font-medium mb-1">{label}</span>
@@ -318,18 +354,17 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
       >
         {/* Section header */}
         <div className="flex items-center gap-3 pb-6 mb-8 border-b border-slate-200">
-          <div
-            className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center"
-            aria-hidden="true"
-          >
+          <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center" aria-hidden="true">
             <MessageSquare className="w-5 h-5" />
           </div>
           <div>
             <h2 className="text-xl font-bold text-slate-900">
               Discussion
-              <span className="ml-2 text-sm font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
-                {comments.length}
-              </span>
+              {!commentsLoading && !commentsError && (
+                <span className="ml-2 text-sm font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
+                  {comments.length}
+                </span>
+              )}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">Join the conversation</p>
           </div>
@@ -339,6 +374,7 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
         <form
           onSubmit={handleAddComment}
           aria-label="Leave a comment"
+          noValidate
           className="mb-10 bg-slate-50 p-5 rounded-2xl border border-slate-200/80 space-y-3"
         >
           <h3 className="text-sm font-bold text-slate-800">Leave a comment</h3>
@@ -349,10 +385,11 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
               <input
                 id="comment-name"
                 type="text"
-                required
                 placeholder="Your name *"
                 value={newCommentName}
                 onChange={(e) => setNewCommentName(e.target.value)}
+                aria-required="true"
+                aria-invalid={commentError && !newCommentName.trim() ? 'true' : 'false'}
                 className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all"
               />
             </div>
@@ -362,29 +399,35 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
             <label htmlFor="comment-body" className="sr-only">Your comment</label>
             <textarea
               id="comment-body"
-              required
               rows={3}
               placeholder="Share your thoughts on this article..."
               value={newCommentBody}
               onChange={(e) => setNewCommentBody(e.target.value)}
+              aria-required="true"
+              aria-invalid={commentError && !newCommentBody.trim() ? 'true' : 'false'}
               className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 transition-all resize-none"
             />
           </div>
 
+          {/* Inline validation error */}
           {commentError && (
-            <p className="text-xs text-red-600 font-medium" role="alert">{commentError}</p>
+            <p className="text-xs text-red-600 font-medium flex items-center gap-1.5" role="alert">
+              <span aria-hidden="true">⚠</span> {commentError}
+            </p>
           )}
 
           <button
             type="submit"
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl transition-colors shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+            className="inline-flex items-center gap-2 px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-semibold text-xs rounded-xl transition-all shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
           >
             <Send className="w-3.5 h-3.5" aria-hidden="true" /> Post Comment
           </button>
         </form>
 
-        {/* Comment list */}
-        {commentsLoading ? (
+        {/* ── Comment list states ── */}
+
+        {/* Loading skeleton */}
+        {commentsLoading && (
           <div className="space-y-4" aria-busy="true" aria-label="Loading comments">
             {[1, 2, 3].map((i) => (
               <div key={i} className="animate-pulse flex gap-3 p-4 bg-slate-50 rounded-xl">
@@ -397,11 +440,46 @@ export default function BlogDetails({ postId, onBack, onNavigatePost }) {
               </div>
             ))}
           </div>
-        ) : comments.length === 0 ? (
+        )}
+
+        {/* Comments error state */}
+        {!commentsLoading && commentsError && (
+          <div
+            className="flex flex-col items-center gap-3 py-10 text-center"
+            role="alert"
+            aria-live="polite"
+          >
+            <div className="w-12 h-12 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-500">
+              <span className="text-xl" aria-hidden="true">⚠</span>
+            </div>
+            <p className="text-sm font-semibold text-slate-700">Could not load comments</p>
+            <p className="text-xs text-slate-500">There was a problem fetching the discussion. Try reloading.</p>
+            <button
+              onClick={() => {
+                setCommentsError(false);
+                setCommentsLoading(true);
+                fetch(API.comments(postId))
+                  .then((r) => r.json())
+                  .then((data) => { setComments(data); setCommentsLoading(false); })
+                  .catch(() => { setCommentsError(true); setCommentsLoading(false); });
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              Retry Comments
+            </button>
+          </div>
+        )}
+
+        {/* Empty state */}
+        {!commentsLoading && !commentsError && comments.length === 0 && (
           <p className="text-center py-8 text-sm text-slate-500">
             No comments yet — be the first to start the conversation!
           </p>
-        ) : (
+        )}
+
+        {/* Comments list */}
+        {!commentsLoading && !commentsError && comments.length > 0 && (
           <ul className="space-y-4" role="list" aria-label="Comments list">
             {comments.map((comment) => (
               <li

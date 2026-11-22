@@ -1,5 +1,4 @@
-import React, { useCallback } from 'react';
-import { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import Header from './components/Header';
 import Hero from './components/Hero';
 import BlogList from './components/BlogList';
@@ -16,6 +15,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedPostId, setSelectedPostId] = useState(null);
+  const [fetchRetry, setFetchRetry] = useState(0);   // triggers re-fetch on retry
 
   /* ── Hash-based navigation (browser back/forward support) ── */
   const syncFromHash = useCallback(() => {
@@ -29,22 +29,34 @@ export default function App() {
     return () => window.removeEventListener('hashchange', syncFromHash);
   }, [syncFromHash]);
 
-  /* ── Fetch all posts ── */
-  const fetchPosts = useCallback(async () => {
+  /* ── Fetch all posts with AbortController ── */
+  useEffect(() => {
+    const controller = new AbortController();
+
     setLoading(true);
     setError(null);
-    try {
-      const res = await fetch(API.posts);
-      if (!res.ok) throw new Error(`Failed to fetch posts (HTTP ${res.status})`);
-      setPosts(await res.json());
-    } catch (err) {
-      setError(err.message || 'An unexpected error occurred.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
 
-  useEffect(() => { fetchPosts(); }, [fetchPosts]);
+    fetch(API.posts, { signal: controller.signal })
+      .then((res) => {
+        if (!res.ok) throw new Error(`Failed to fetch posts (HTTP ${res.status})`);
+        return res.json();
+      })
+      .then((data) => {
+        setPosts(Array.isArray(data) ? data : []);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (err.name === 'AbortError') return;   // intentional cancel — ignore
+        setError(
+          err.message.includes('fetch')
+            ? 'Network error — please check your internet connection and try again.'
+            : err.message || 'An unexpected error occurred.'
+        );
+        setLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [fetchRetry]);
 
   /* ── View handlers ── */
   const handleSelectPost = (postId) => {
@@ -58,6 +70,10 @@ export default function App() {
     setSelectedCategory('All');
     history.pushState('', document.title, window.location.pathname + window.location.search);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleRetryFetch = () => {
+    setFetchRetry((n) => n + 1);   // triggers useEffect re-run without page reload
   };
 
   return (
@@ -78,6 +94,7 @@ export default function App() {
           />
         ) : (
           <>
+            {/* Hero is always shown on home */}
             <Hero
               searchQuery={searchQuery}
               setSearchQuery={setSearchQuery}
@@ -86,19 +103,22 @@ export default function App() {
               totalPosts={posts.length}
             />
 
+            {/* ── Loading ── */}
             {loading && (
               <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
                 <BlogListSkeleton count={6} />
               </div>
             )}
 
+            {/* ── Error ── */}
             {!loading && error && (
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                <ErrorMessage message={error} onRetry={fetchPosts} />
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+                <ErrorMessage message={error} onRetry={handleRetryFetch} />
               </div>
             )}
 
-            {!loading && !error && (
+            {/* ── Success ── */}
+            {!loading && !error && posts.length > 0 && (
               <BlogList
                 posts={posts}
                 searchQuery={searchQuery}
@@ -107,6 +127,13 @@ export default function App() {
                 setSelectedCategory={setSelectedCategory}
                 onSelectPost={handleSelectPost}
               />
+            )}
+
+            {/* ── Success but empty (edge case) ── */}
+            {!loading && !error && posts.length === 0 && (
+              <div className="max-w-7xl mx-auto px-4 py-16 text-center text-slate-500 text-sm">
+                No posts found. Please try again later.
+              </div>
             )}
           </>
         )}
