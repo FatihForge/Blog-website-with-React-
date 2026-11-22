@@ -121,4 +121,4 @@ Generates optimized, minified production assets in the `dist/` directory.
 ---
 
 ## 📄 License
-This project was developed as part of the **Module 18 Assignment**. Open-source under the [MIT License](LICENSE).
+This project was developed as part of the **Module 18 Assignment**. Open-source under the [Apache License 2.0](LICENSE).
