@@ -1,145 +1,134 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy } from 'react';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
 import Header from './components/Header';
-import Hero from './components/Hero';
-import BlogList from './components/BlogList';
-import BlogDetails from './components/BlogDetails';
-import { BlogListSkeleton } from './components/LoadingSkeleton';
-import ErrorMessage from './components/ErrorMessage';
 import Footer from './components/Footer';
-import { API } from './api/posts';
+import ProtectedRoute from './components/ProtectedRoute';
+import GuestRoute from './components/GuestRoute';
+
+import HomePage from './pages/HomePage';
+
+// Route-level code splitting for secondary and role-specific views
+const BlogDetailsPage = lazy(() => import('./pages/BlogDetailsPage'));
+const AuthorProfilePage = lazy(() => import('./pages/AuthorProfilePage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const BookmarksPage = lazy(() => import('./pages/BookmarksPage'));
+const WriterDashboardPage = lazy(() => import('./pages/WriterDashboardPage'));
+const BlogEditorPage = lazy(() => import('./pages/BlogEditorPage'));
+const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage'));
+const ForbiddenPage = lazy(() => import('./pages/ForbiddenPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+
+function PageFallback() {
+  return (
+    <div className="min-h-[55vh] flex items-center justify-center">
+      <div className="w-9 h-9 border-4 border-indigo-200 border-t-indigo-600 rounded-full animate-spin" />
+    </div>
+  );
+}
 
 export default function App() {
-  const [posts, setPosts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [selectedPostId, setSelectedPostId] = useState(null);
-  const [fetchRetry, setFetchRetry] = useState(0);   // triggers re-fetch on retry
-
-  /* ── Hash-based navigation (browser back/forward support) ── */
-  const syncFromHash = useCallback(() => {
-    const match = window.location.hash.match(/^#post-(\d+)$/);
-    setSelectedPostId(match ? parseInt(match[1], 10) : null);
-  }, []);
-
-  useEffect(() => {
-    syncFromHash();
-    window.addEventListener('hashchange', syncFromHash);
-    return () => window.removeEventListener('hashchange', syncFromHash);
-  }, [syncFromHash]);
-
-  /* ── Fetch all posts with AbortController ── */
-  useEffect(() => {
-    const controller = new AbortController();
-
-    setLoading(true);
-    setError(null);
-
-    fetch(API.posts, { signal: controller.signal })
-      .then((res) => {
-        if (!res.ok) throw new Error(`Failed to fetch posts (HTTP ${res.status})`);
-        return res.json();
-      })
-      .then((data) => {
-        setPosts(Array.isArray(data) ? data : []);
-        setLoading(false);
-      })
-      .catch((err) => {
-        if (err.name === 'AbortError') return;   // intentional cancel — ignore
-        setError(
-          err.message.includes('fetch')
-            ? 'Network error — please check your internet connection and try again.'
-            : err.message || 'An unexpected error occurred.'
-        );
-        setLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [fetchRetry]);
-
-  /* ── View handlers ── */
-  const handleSelectPost = (postId) => {
-    setSelectedPostId(postId);
-    window.location.hash = `#post-${postId}`;
-  };
-
-  const handleResetView = () => {
-    setSelectedPostId(null);
-    setSearchQuery('');
-    setSelectedCategory('All');
-    history.pushState('', document.title, window.location.pathname + window.location.search);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleRetryFetch = () => {
-    setFetchRetry((n) => n + 1);   // triggers useEffect re-run without page reload
-  };
-
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
-      <Header
-        searchQuery={searchQuery}
-        setSearchQuery={setSearchQuery}
-        onResetView={handleResetView}
-        selectedPostId={selectedPostId}
-      />
+    <BrowserRouter>
+      <ToastProvider>
+        <AuthProvider>
+          <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
+            <Header />
 
-      <main id="main-content" className="flex-1" role="main">
-        {selectedPostId ? (
-          <BlogDetails
-            postId={selectedPostId}
-            onBack={handleResetView}
-            onNavigatePost={handleSelectPost}
-          />
-        ) : (
-          <>
-            {/* Hero is always shown on home */}
-            <Hero
-              searchQuery={searchQuery}
-              setSearchQuery={setSearchQuery}
-              selectedCategory={selectedCategory}
-              setSelectedCategory={setSelectedCategory}
-              totalPosts={posts.length}
-            />
+            <main id="main-content" className="flex-1" role="main">
+              <Suspense fallback={<PageFallback />}>
+                <Routes>
+                  {/* Public Routes */}
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/blogs/:idOrSlug" element={<BlogDetailsPage />} />
+                  <Route path="/authors/:id" element={<AuthorProfilePage />} />
 
-            {/* ── Loading ── */}
-            {loading && (
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-                <BlogListSkeleton count={6} />
-              </div>
-            )}
+                  {/* Guest-Only Auth Routes */}
+                  <Route
+                    path="/login"
+                    element={
+                      <GuestRoute>
+                        <LoginPage />
+                      </GuestRoute>
+                    }
+                  />
+                  <Route
+                    path="/register"
+                    element={
+                      <GuestRoute>
+                        <RegisterPage />
+                      </GuestRoute>
+                    }
+                  />
 
-            {/* ── Error ── */}
-            {!loading && error && (
-              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-                <ErrorMessage message={error} onRetry={handleRetryFetch} />
-              </div>
-            )}
+                  {/* Authenticated User Routes */}
+                  <Route
+                    path="/profile"
+                    element={
+                      <ProtectedRoute>
+                        <ProfilePage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/bookmarks"
+                    element={
+                      <ProtectedRoute>
+                        <BookmarksPage />
+                      </ProtectedRoute>
+                    }
+                  />
 
-            {/* ── Success ── */}
-            {!loading && !error && posts.length > 0 && (
-              <BlogList
-                posts={posts}
-                searchQuery={searchQuery}
-                setSearchQuery={setSearchQuery}
-                selectedCategory={selectedCategory}
-                setSelectedCategory={setSelectedCategory}
-                onSelectPost={handleSelectPost}
-              />
-            )}
+                  {/* Writer & Admin Studio Routes */}
+                  <Route
+                    path="/dashboard"
+                    element={
+                      <ProtectedRoute allowedRoles={['writer', 'admin']}>
+                        <WriterDashboardPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/blogs/new"
+                    element={
+                      <ProtectedRoute allowedRoles={['writer', 'admin']}>
+                        <BlogEditorPage />
+                      </ProtectedRoute>
+                    }
+                  />
+                  <Route
+                    path="/blogs/:id/edit"
+                    element={
+                      <ProtectedRoute allowedRoles={['writer', 'admin']}>
+                        <BlogEditorPage />
+                      </ProtectedRoute>
+                    }
+                  />
 
-            {/* ── Success but empty (edge case) ── */}
-            {!loading && !error && posts.length === 0 && (
-              <div className="max-w-7xl mx-auto px-4 py-16 text-center text-slate-500 text-sm">
-                No posts found. Please try again later.
-              </div>
-            )}
-          </>
-        )}
-      </main>
+                  {/* Admin-Only Routes */}
+                  <Route
+                    path="/admin"
+                    element={
+                      <ProtectedRoute allowedRoles={['admin']}>
+                        <AdminDashboardPage />
+                      </ProtectedRoute>
+                    }
+                  />
 
-      <Footer onResetView={handleResetView} />
-    </div>
+                  {/* Error & Fallback Routes */}
+                  <Route path="/unauthorized" element={<ForbiddenPage />} />
+                  <Route path="*" element={<NotFoundPage />} />
+                </Routes>
+              </Suspense>
+            </main>
+
+            <Footer />
+          </div>
+        </AuthProvider>
+      </ToastProvider>
+    </BrowserRouter>
   );
 }

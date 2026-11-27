@@ -1,26 +1,45 @@
-import React from 'react';
-import { BookOpen, Heart, Mail, Rss, Feather } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { BookOpen, Heart, Rss, Feather, Activity } from 'lucide-react';
+import { categoryApi } from '../api/categoryApi';
+import { healthApi } from '../api/healthApi';
+import { useAuth } from '../hooks/useAuth';
+import { useToast } from '../hooks/useToast';
 
-const footerLinks = {
-  Explore: [
-    { label: 'All Articles', isButton: true },
-    { label: 'Technology', href: '#categories' },
-    { label: 'Web Development', href: '#categories' },
-    { label: 'React & JS', href: '#categories' },
-    { label: 'Design & UI', href: '#categories' },
-  ],
-  Company: [
-    { label: 'About Us', href: '#about' },
-    { label: 'Write for Us', href: '#about' },
-    { label: 'Advertise', href: '#about' },
-    { label: 'Contact', href: '#about' },
-  ],
-};
+export default function Footer() {
+  const { isAuthenticated, isWriter, isAdmin } = useAuth();
+  const toast = useToast();
 
-export default function Footer({ onResetView }) {
+  const [categories, setCategories] = useState([]);
+  const [health, setHealth] = useState(null);
+  const [email, setEmail] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    categoryApi
+      .getCategories(controller.signal)
+      .then((res) => setCategories(res?.data?.categories || []))
+      .catch(() => {});
+
+    healthApi
+      .getHealth(controller.signal)
+      .then((res) => setHealth(res?.data || null))
+      .catch(() => setHealth({ status: 'offline', database: 'disconnected' }));
+
+    return () => controller.abort();
+  }, []);
+
+  const handleSubscribe = (e) => {
+    e.preventDefault();
+    if (!email.trim()) return;
+    toast.success('Thank you for subscribing to our weekly digest!');
+    setEmail('');
+  };
+
   return (
     <footer className="bg-slate-900 text-slate-400 mt-20" role="contentinfo" id="about">
-      {/* ── Newsletter Banner ── */}
+      {/* Newsletter Banner */}
       <div className="border-b border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
           <div className="bg-gradient-to-br from-indigo-600 to-purple-700 rounded-2xl p-8 sm:p-12 flex flex-col lg:flex-row items-center justify-between gap-8">
@@ -33,16 +52,12 @@ export default function Footer({ onResetView }) {
                 Get the best dev articles, right in your inbox
               </h2>
               <p className="mt-3 text-indigo-100 text-sm leading-relaxed">
-                Hand-picked tutorials, insights, and tips delivered every week. No spam, unsubscribe anytime.
+                Hand-picked tutorials, architecture deep-dives, and engineering insights every week.
               </p>
             </div>
 
             <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                alert('🎉 Thank you for subscribing! Check your inbox soon.');
-                e.target.reset();
-              }}
+              onSubmit={handleSubscribe}
               className="w-full lg:w-auto flex flex-col sm:flex-row gap-3 min-w-[300px]"
               aria-label="Newsletter subscription"
             >
@@ -53,6 +68,8 @@ export default function Footer({ onResetView }) {
                 id="newsletter-email"
                 type="email"
                 required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 placeholder="Enter your email"
                 className="px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-indigo-200 text-sm focus:outline-none focus:border-white focus:bg-white/20 transition-all flex-1"
               />
@@ -67,91 +84,130 @@ export default function Footer({ onResetView }) {
         </div>
       </div>
 
-      {/* ── Main Footer Grid ── */}
+      {/* Main Footer Grid */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
           {/* Brand */}
           <div className="lg:col-span-2 space-y-5">
-            <button
-              onClick={onResetView}
-              aria-label="Go to homepage"
-              className="flex items-center gap-3 group"
-            >
+            <Link to="/" className="flex items-center gap-3 group w-fit">
               <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-500 to-purple-500 flex items-center justify-center text-white shadow-md">
                 <BookOpen className="w-5 h-5" aria-hidden="true" />
               </div>
               <span className="font-extrabold text-xl text-white group-hover:text-indigo-400 transition-colors">
                 Vite<span className="text-indigo-400">Blog</span>
               </span>
-            </button>
+            </Link>
 
             <p className="text-slate-400 text-sm leading-relaxed max-w-sm">
-              A clean, modern blog platform for developers and creators. Discover well-crafted articles on web development, design, cloud, and career growth — all in one place.
+              A full-featured publishing platform for developers and technical writers. Read curated articles, bookmark favorites, join discussions, and publish your own stories.
             </p>
 
-            <div className="flex items-center gap-2 text-xs text-slate-500 pt-1">
-              <Feather className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
-              <span>Built with React, Vite & Tailwind CSS</span>
+            <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500 pt-1">
+              <span className="inline-flex items-center gap-1.5">
+                <Feather className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+                React 19 + Express 5 + MongoDB
+              </span>
+
+              {health && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300">
+                  <Activity
+                    className={`w-3 h-3 ${
+                      health.status === 'ok' && health.database === 'connected'
+                        ? 'text-emerald-400'
+                        : 'text-rose-400'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {health.status === 'ok'
+                    ? `API Online (${health.database})`
+                    : 'API Offline'}
+                </span>
+              )}
             </div>
           </div>
 
-          {/* Explore Links */}
+          {/* Categories */}
           <div>
             <h3 className="text-white font-semibold text-sm mb-5 uppercase tracking-wider">
-              Explore
+              Categories
             </h3>
             <ul className="space-y-3 text-sm" role="list">
-              {footerLinks.Explore.map(({ label, isButton, href }) =>
-                isButton ? (
-                  <li key={label}>
-                    <button
-                      onClick={onResetView}
-                      className="text-slate-400 hover:text-white transition-colors"
-                    >
-                      {label}
-                    </button>
-                  </li>
-                ) : (
-                  <li key={label}>
-                    <a
-                      href={href}
-                      className="text-slate-400 hover:text-white transition-colors"
-                    >
-                      {label}
-                    </a>
-                  </li>
-                )
-              )}
-            </ul>
-          </div>
-
-          {/* Company Links */}
-          <div>
-            <h3 className="text-white font-semibold text-sm mb-5 uppercase tracking-wider">
-              Company
-            </h3>
-            <ul className="space-y-3 text-sm" role="list">
-              {footerLinks.Company.map(({ label, href }) => (
-                <li key={label}>
-                  <a
-                    href={href}
+              <li>
+                <Link to="/" className="text-slate-400 hover:text-white transition-colors">
+                  All Articles
+                </Link>
+              </li>
+              {categories.slice(0, 5).map((cat) => (
+                <li key={cat._id}>
+                  <Link
+                    to={`/?category=${encodeURIComponent(cat.slug)}`}
                     className="text-slate-400 hover:text-white transition-colors"
                   >
-                    {label}
-                  </a>
+                    {cat.name}
+                  </Link>
                 </li>
               ))}
             </ul>
           </div>
+
+          {/* Account & Platform */}
+          <div>
+            <h3 className="text-white font-semibold text-sm mb-5 uppercase tracking-wider">
+              Platform
+            </h3>
+            <ul className="space-y-3 text-sm" role="list">
+              {!isAuthenticated ? (
+                <>
+                  <li>
+                    <Link to="/login" className="text-slate-400 hover:text-white transition-colors">
+                      Sign In
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/register" className="text-slate-400 hover:text-white transition-colors">
+                      Create Account
+                    </Link>
+                  </li>
+                </>
+              ) : (
+                <>
+                  <li>
+                    <Link to="/profile" className="text-slate-400 hover:text-white transition-colors">
+                      My Profile
+                    </Link>
+                  </li>
+                  <li>
+                    <Link to="/bookmarks" className="text-slate-400 hover:text-white transition-colors">
+                      Saved Bookmarks
+                    </Link>
+                  </li>
+                  {isWriter && (
+                    <li>
+                      <Link to="/dashboard" className="text-slate-400 hover:text-white transition-colors">
+                        Writer Studio
+                      </Link>
+                    </li>
+                  )}
+                  {isAdmin && (
+                    <li>
+                      <Link to="/admin" className="text-slate-400 hover:text-white transition-colors">
+                        Admin Panel
+                      </Link>
+                    </li>
+                  )}
+                </>
+              )}
+            </ul>
+          </div>
         </div>
 
-        {/* ── Bottom Bar ── */}
+        {/* Bottom bar */}
         <div className="mt-14 pt-8 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <p>© {new Date().getFullYear()} ViteBlog. All rights reserved.</p>
           <p className="flex items-center gap-1.5">
             Made with{' '}
             <Heart className="w-3.5 h-3.5 text-rose-500 fill-rose-500" aria-hidden="true" />
-            {' '}by Fatihforge.
+            {' '}by developers, for developers
           </p>
         </div>
       </div>

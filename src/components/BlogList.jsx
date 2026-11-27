@@ -1,127 +1,98 @@
-import React, { useState, useMemo } from 'react';
+import React from 'react';
 import BlogCard from './BlogCard';
 import Pagination from './Pagination';
-import { SearchX, SlidersHorizontal, ArrowUpDown } from 'lucide-react';
-import { getPostMeta } from '../utils/blogHelpers';
+import { SearchX, ArrowUpDown, Tag, X } from 'lucide-react';
 
-const POSTS_PER_PAGE = 9;
+const SORT_OPTIONS = [
+  { value: '-publishedAt', label: 'Newest Published' },
+  { value: 'publishedAt', label: 'Oldest Published' },
+  { value: '-views', label: 'Most Viewed' },
+  { value: '-likesCount', label: 'Most Liked' },
+  { value: '-createdAt', label: 'Recently Created' },
+];
 
-export default function BlogList({ 
-  posts, 
-  searchQuery, 
-  setSearchQuery,
-  selectedCategory, 
-  setSelectedCategory,
-  onSelectPost 
+export default function BlogList({
+  blogs,
+  meta,
+  sort,
+  onSortChange,
+  activeTag,
+  onTagClick,
+  onClearTag,
+  onCategoryClick,
+  onPageChange,
+  onResetFilters,
+  bookmarkedIds,
+  onToggleBookmark,
 }) {
-  const [currentPage, setCurrentPage] = useState(1);
-  const [sortBy, setSortBy] = useState('newest'); // newest | oldest | title
-
-  // Filter posts based on search query and selected category
-  const filteredPosts = useMemo(() => {
-    return posts.filter((post) => {
-      const meta = getPostMeta(post.id);
-      
-      // Category match
-      const matchCategory = 
-        selectedCategory === 'All' || 
-        meta.category.name.toLowerCase() === selectedCategory.toLowerCase();
-
-      // Search match
-      const query = searchQuery.trim().toLowerCase();
-      const matchSearch = 
-        !query ||
-        post.title.toLowerCase().includes(query) ||
-        post.body.toLowerCase().includes(query) ||
-        meta.category.name.toLowerCase().includes(query) ||
-        meta.author.name.toLowerCase().includes(query);
-
-      return matchCategory && matchSearch;
-    });
-  }, [posts, searchQuery, selectedCategory]);
-
-  // Sort posts
-  const sortedPosts = useMemo(() => {
-    const sorted = [...filteredPosts];
-    if (sortBy === 'newest') {
-      return sorted.sort((a, b) => b.id - a.id);
-    } else if (sortBy === 'oldest') {
-      return sorted.sort((a, b) => a.id - b.id);
-    } else if (sortBy === 'title') {
-      return sorted.sort((a, b) => a.title.localeCompare(b.title));
-    }
-    return sorted;
-  }, [filteredPosts, sortBy]);
-
-  // Pagination calculation
-  const totalItems = sortedPosts.length;
-  const totalPages = Math.ceil(totalItems / POSTS_PER_PAGE);
-  const startIndex = (currentPage - 1) * POSTS_PER_PAGE;
-  const endIndex = startIndex + POSTS_PER_PAGE;
-  const currentPosts = sortedPosts.slice(startIndex, endIndex);
-
-  // Reset to page 1 on filter or search change
-  React.useEffect(() => {
-    setCurrentPage(1);
-  }, [searchQuery, selectedCategory, sortBy]);
-
-  const handlePageChange = (page) => {
-    setCurrentPage(page);
-    const gridElement = document.getElementById('blog-grid-section');
-    if (gridElement) {
-      gridElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
-
   return (
     <section id="blog-grid-section" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       {/* Controls & Counts Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-8 mb-8 border-b border-slate-200">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 mb-8 border-b border-slate-200">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Latest Publications
-          </h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Latest Publications
+            </h2>
+            {activeTag && (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-700 border border-indigo-200">
+                <Tag className="w-3 h-3" aria-hidden="true" />#{activeTag}
+                <button
+                  type="button"
+                  onClick={onClearTag}
+                  aria-label="Clear tag filter"
+                  className="hover:text-indigo-950 ml-0.5"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </span>
+            )}
+          </div>
           <p className="text-sm text-slate-500 mt-1">
-            {selectedCategory !== 'All' ? `Filtered by ${selectedCategory}` : 'Showing all topics'}{' '}
-            • {totalItems} {totalItems === 1 ? 'article' : 'articles'} found
+            {meta?.totalItems ?? blogs.length}{' '}
+            {(meta?.totalItems ?? blogs.length) === 1 ? 'article' : 'articles'} found
           </p>
         </div>
 
         {/* Sort dropdown */}
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1">
-            <ArrowUpDown className="w-3.5 h-3.5" />
-            Sort:
-          </span>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            className="text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-700 focus:outline-hidden focus:border-indigo-500 shadow-2xs cursor-pointer"
+          <label
+            htmlFor="blog-sort-select"
+            className="text-xs font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1"
           >
-            <option value="newest">Newest First</option>
-            <option value="oldest">Oldest First</option>
-            <option value="title">Title (A-Z)</option>
+            <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
+            Sort:
+          </label>
+          <select
+            id="blog-sort-select"
+            value={sort}
+            onChange={(e) => onSortChange(e.target.value)}
+            className="text-xs font-semibold bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-700 focus:outline-none focus:border-indigo-500 shadow-2xs cursor-pointer"
+          >
+            {SORT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
           </select>
         </div>
       </div>
 
       {/* Empty State */}
-      {currentPosts.length === 0 ? (
+      {blogs.length === 0 ? (
         <div className="text-center py-20 px-4 bg-white rounded-3xl border border-dashed border-slate-300 max-w-xl mx-auto">
           <div className="w-16 h-16 bg-slate-100 rounded-2xl flex items-center justify-center text-slate-400 mx-auto mb-4">
-            <SearchX className="w-8 h-8" />
+            <SearchX className="w-8 h-8" aria-hidden="true" />
           </div>
           <h3 className="text-lg font-bold text-slate-800 mb-1">
             No articles match your criteria
           </h3>
           <p className="text-sm text-slate-500 mb-6">
-            Try adjusting your search terms, clearing keywords, or selecting another category filter.
+            Try adjusting your search keywords, clearing tags, or selecting another topic.
           </p>
           <button
-            onClick={() => {
-              setSearchQuery('');
-              setSelectedCategory('All');
-            }}
+            type="button"
+            onClick={onResetFilters}
             className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors"
           >
             Reset All Filters
@@ -129,26 +100,20 @@ export default function BlogList({
         </div>
       ) : (
         <>
-          {/* Post Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {currentPosts.map((post) => (
+            {blogs.map((post) => (
               <BlogCard
-                key={post.id}
+                key={post._id}
                 post={post}
-                onSelectPost={onSelectPost}
+                onTagClick={onTagClick}
+                onCategoryClick={onCategoryClick}
+                isBookmarked={bookmarkedIds?.has(post._id)}
+                onToggleBookmark={onToggleBookmark}
               />
             ))}
           </div>
 
-          {/* Pagination */}
-          <Pagination
-            currentPage={currentPage}
-            totalPages={totalPages}
-            onPageChange={handlePageChange}
-            totalItems={totalItems}
-            startIndex={startIndex}
-            endIndex={endIndex}
-          />
+          <Pagination meta={meta} onPageChange={onPageChange} />
         </>
       )}
     </section>
